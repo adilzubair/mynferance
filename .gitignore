@@ -1,0 +1,17 @@
+# build output
+/bin/
+
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# local outputs: logit dumps, token files, captures, profiles
+*.bin
+*.npz
+*.tok
+*.cap
+*.trace

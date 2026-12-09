@@ -1,0 +1,1 @@
+Write a Python module that implements a thread-safe LRU cache with a time-to-live for each entry. Include a class with get, put, delete and clear methods, type hints, docstrings, and a set of unittest test cases.
