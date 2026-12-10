@@ -2,6 +2,7 @@
 
 **A purpose-built inference engine for Qwen4-35B-A3B on the Apple M5 Pro.**
 
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 ![Platform: macOS 26+](https://img.shields.io/badge/platform-macOS%2026%2B-lightgrey)
 ![GPU: Apple M5](https://img.shields.io/badge/GPU-Apple%20M5-blue)
 ![Language: Objective--C++ and Metal](https://img.shields.io/badge/language-Objective--C%2B%2B%20%7C%20Metal-orange)
@@ -39,6 +40,7 @@ runtime dependencies beyond macOS.
 - [Limitations and roadmap](#limitations-and-roadmap)
 - [Contributing](#contributing)
 - [Acknowledgements](#acknowledgements)
+- [License](#license)
 
 ---
 
@@ -360,4 +362,8 @@ reference implementation and measure speed.
 - [Unsloth](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) for the GGUF quantization.
 - The long benchmark prompt, `bench/long.txt`, contains CPython's `argparse.py` (Python Software Foundation License).
 
-Third-party portions remain under their original licenses, as noted in the source files.
+## License
+
+`mynf` is licensed under the [Apache License, Version 2.0](LICENSE). Portions adapted from other projects remain under
+their original licenses (MIT for ggml, Apache-2.0 for Splash), as listed in [NOTICE](NOTICE) and noted in the source
+files.
