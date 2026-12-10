@@ -3,6 +3,7 @@
 #import <Foundation/Foundation.h>
 #include "engine.hpp"
 #include "tree.hpp"
+#include "metal_source.inc"   // build/: the Metal sources (Makefile)
 #include "repack.hpp"
 #include <chrono>
 #include <cmath>
@@ -889,7 +890,6 @@ struct Engine::Impl {
             spec_drafted += kv;
             const int B = kv + 1;
             tp[0] = x_cur;
-            if (getenv("MYNF_JUNK")) for (int i = 1; i <= kv; i++) dt[i] = 13;
             for (int i = 1; i <= kv; i++) tp[i] = dt[i];
             const size_t hist0 = history.size();
             for (int i = 0; i < B; i++) history.push_back(tp[i]);
@@ -939,7 +939,6 @@ struct Engine::Impl {
     std::vector<float> d_mask_emb;
     Buf d_res, d_hn, d_pr, d_ain, d_qkv, d_q, d_ao, d_out, d_gu, d_m, d_fin, d_ctxr, d_ctx, d_kv, d_proj, d_pv, d_pi,
         d_cand, d_un, d_sc, d_po, d_pml;
-    float dthr = getenv("MYNF_DTHR") ? atof(getenv("MYNF_DTHR")) : 0.6f;   // verify drafts while the chained selector confidence >= dthr
 
     static std::vector<double> json_nums(const std::string &js, const std::string &key) {
         size_t p = js.find("\"" + key + "\"");
@@ -1612,8 +1611,12 @@ struct Engine::Impl {
                 std::ifstream f(path); if (!f) throw std::runtime_error("cannot read " + path);
                 std::stringstream ss; ss << f.rdbuf(); return ss.str();
             };
-            const std::string dir = o.kernel_path.find('/') != std::string::npos ? o.kernel_path.substr(0, o.kernel_path.rfind('/') + 1) : "";
-            src = slurp(o.kernel_path) + "\n" + slurp(dir + "fused.metal") + "\n" + slurp(dir + "moe_mpp.metal") + "\n" + slurp(dir + "dflash.metal");
+            if (o.kernel_path.empty()) src.assign((const char *)mynf_metal, mynf_metal_len);   // embedded at build time
+            else {   // development: read the sources from disk (--kernels path/to/kernels.metal), no rebuild needed
+                const std::string dir = o.kernel_path.find('/') != std::string::npos ? o.kernel_path.substr(0, o.kernel_path.rfind('/') + 1) : "";
+                for (const char *f : {"kernels.metal", "fused.metal", "moe_mpp.metal", "dflash.metal"})
+                    src += slurp(dir + f) + "\n";
+            }
         }
         if (getenv("MYNF_NOFUSE")) fused = false;
         if (const char *m = getenv("MYNF_FMASK")) fmask = atoi(m);

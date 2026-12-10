@@ -2,10 +2,15 @@
 
 **A purpose-built inference engine for Qwen4-35B-A3B on the Apple M5 Pro.**
 
+![Platform: macOS 26+](https://img.shields.io/badge/platform-macOS%2026%2B-lightgrey)
+![GPU: Apple M5](https://img.shields.io/badge/GPU-Apple%20M5-blue)
+![Language: Objective--C++ and Metal](https://img.shields.io/badge/language-Objective--C%2B%2B%20%7C%20Metal-orange)
+
 `mynf` runs Unsloth's `Qwen4-35B-A3B` GGUF (`UD-Q4_K_XL`) with RadixArk's DFlash2 speculative draft model. It is
 written for one model on one machine, a MacBook Pro with an M5 Pro (16-core GPU, 48 GB). That narrow target lets
 every kernel, buffer layout and scheduling decision be fitted to the model's exact shapes and the chip's matrix units.
-It is Objective-C++ host code plus Metal kernels compiled at start-up, with no runtime dependencies beyond macOS.
+It is a single self-contained binary, Objective-C++ host code plus Metal kernels compiled at start-up, with no
+runtime dependencies beyond macOS.
 
 - **Fast decoding.** 153–158 tok/s on code and 96–113 tok/s on a long-context question, level with Splash and
   2–3× llama.cpp on the same machine.
@@ -24,13 +29,15 @@ It is Objective-C++ host code plus Metal kernels compiled at start-up, with no r
 
 - [Performance](#performance)
 - [Requirements](#requirements)
-- [Quick start](#quick-start)
+- [Installation](#installation)
 - [Usage](#usage)
+- [Troubleshooting](#troubleshooting)
 - [Architecture](#architecture)
 - [Validation](#validation)
 - [Configuration](#configuration)
 - [Project layout](#project-layout)
 - [Limitations and roadmap](#limitations-and-roadmap)
+- [Contributing](#contributing)
 - [Acknowledgements](#acknowledgements)
 
 ---
@@ -67,43 +74,62 @@ The model reads 3.1 GB of weights per token, so at the measured ~270 GB/s memory
 cannot go below ~11.5 ms. Extra rows cost little apart from the additional distinct experts they route to: about 8 at
 one row and about 42 at eight. Prefill runs at 400–550 tok/s.
 
+The [optimization log](docs/optimization-log.md) traces how each step contributed, from 64 tok/s plain decoding to
+the numbers above.
+
 ## Requirements
 
 | | |
 | --- | --- |
 | Hardware | Apple M5-generation GPU (the kernels use its matrix units). Developed and tuned on an M5 Pro with a 16-core GPU and 48 GB of memory |
 | OS | macOS 26 or later (Metal 4 shading language, Metal residency sets); developed on macOS 27.2 |
-| Toolchain | Xcode Command Line Tools (`clang++` with C++20) |
+| Memory | About 40 GB free while running: close other large applications on a 48 GB Mac |
+| Toolchain | Xcode Command Line Tools: `xcode-select --install` |
 | Disk | About 36 GB for the model and 1.5 GB for the draft model |
 
-**Model files.** `mynf` looks for both in the Hugging Face cache by default:
+## Installation
+
+**1. Build.** This takes under a minute and produces one self-contained binary, `bin/mynf`.
 
 ```bash
-hf download unsloth/Qwen4-35B-A3B-GGUF --include "UD-Q4_K_XL/*"
+git clone https://github.com/adilzubair/mynferance.git
 ```
 
 ```bash
-hf download RadixArk/Qwen4-35B-A3B-Dflash2
+cd mynferance && make
 ```
 
-Without the draft model, `mynf` falls back to the model's own multi-token-prediction (MTP) layer for speculative
-decoding.
-
-## Quick start
+**2. Install** (optional). This puts `mynf` on your `PATH`, in `/usr/local/bin` by default; that may need `sudo`.
+Use `make install PREFIX=~/.local` for a user directory instead.
 
 ```bash
-make
+make install
 ```
+
+**3. Download the models** into the Hugging Face cache, where `mynf` finds them: about 38 GB. This needs the Hugging
+Face CLI (`brew install hf`). To keep the cache elsewhere, set `HF_HOME` or `HF_HUB_CACHE` before both downloading and
+running.
 
 ```bash
-./bin/mynf --chat -p "Explain the difference between a mutex and a semaphore." -n 512
+scripts/download-models.sh
 ```
+
+**4. Run.**
 
 ```bash
-bench/run.sh
+mynf --chat -p "Explain the difference between a mutex and a semaphore." -n 512
 ```
 
-Generated text goes to stdout; load time, prompt and decode speed go to stderr.
+Start-up takes about 7–10 s, mostly repacking the experts, and longer the first time the model is read from disk. Generated text goes to stdout; load time and speeds go to stderr.
+
+Without the draft model (`scripts/download-models.sh --no-draft`), `mynf` uses the model's own multi-token-prediction
+(MTP) layer for speculative decoding, at about 70–90 tok/s.
+
+To reproduce the performance table:
+
+```bash
+make bench
+```
 
 ## Usage
 
@@ -111,6 +137,8 @@ Generated text goes to stdout; load time, prompt and decode speed go to stderr.
 mynf [-m model] [-p prompt | -f file] [-n N] [-c ctx] [--chat] [--think] [--draft k]
      [--dflash dir | --no-dflash] [--dump-logits out.bin] [--profile] [--tokenize] [-q]
 ```
+
+`mynf --help` lists every option.
 
 | Flag | Description |
 | --- | --- |
@@ -127,8 +155,19 @@ mynf [-m model] [-p prompt | -f file] [-n N] [-c ctx] [--chat] [--think] [--draf
 | `--profile` | GPU time by kernel category for one forward pass |
 | `--dump-logits f` | Write each prompt position's logits (float32) for comparison with `tools/ref.py` |
 | `--tokenize` | Print the prompt's token ids and exit |
+| `--kernels file` | Development: read the Metal sources from disk (`src/kernels.metal` and its siblings) instead of the built-in copy |
 
 Decoding is greedy.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| `error: model not found` | Run `scripts/download-models.sh`, or pass the model's location with `-m`. If you moved the Hugging Face cache, set `HF_HOME` or `HF_HUB_CACHE` for `mynf` too |
+| `error: metal compile: ...` | The kernels need an Apple M5-generation GPU and macOS 26 or later. Older GPUs lack the matrix units the kernels are written for |
+| `out of memory`, or the system becomes sluggish | `mynf` needs about 40 GB. Close other large applications. On a Mac with less than 48 GB it will not run well |
+| Slower than the table | The first prompt after start-up runs while the 11.5 GB embedding table is being read into memory, so measure from the second run (`make bench` does). Low Power Mode and a hot machine also lower throughput. `MYNF_STATS=1` prints a per-cycle breakdown |
+| `warning: mynf is built for Apple M5-generation GPUs` | Printed on other GPUs. `mynf` will try to run, but it has not been tested there |
 
 ## Architecture
 
@@ -201,14 +240,19 @@ select. Decode attention is split across threadgroups flash-decoding style.
 ## Validation
 
 [`tools/ref.py`](tools/ref.py) is an independent NumPy implementation of the architecture, written from llama.cpp's
-`qwen4exp` model code. [`tools/dflash_ref.py`](tools/dflash_ref.py) does the same for the DFlash2 draft.
+`qwen4exp` model code. [`tools/dflash_ref.py`](tools/dflash_ref.py) does the same for the DFlash2 draft, and
+[`tools/compare_logits.py`](tools/compare_logits.py) compares the engine's logits with the reference's.
 
 | Check | Result |
 | --- | --- |
-| Plain decode, batched verify, prefill, QSA selection vs `ref.py` | ~1e-4 relative error; same top token at every position |
+| Float kernels (`MYNF_NOREPACK=1 MYNF_NODENSERP=1 MYNF_NOXMOE=1`) vs `ref.py`: decode, batched verify, prefill, QSA | ~1e-4 relative error; same top token at every position |
+| Default half-precision matrix-unit kernels vs `ref.py` | Same top token except at exact ties; KL ~1e-3 |
+| Default kernels vs float kernels, 192 positions of a code continuation | Same top token at every position; mean KL 5.6e-4 |
 | DFlash2 draft vs `dflash_ref.py` (short context and position 6,253) | ~1.5e-4 relative error; same proposals |
-| Matrix-unit (half-precision) kernels vs float kernels, 192 positions | Same top token at every position; mean KL 5.6e-4 |
 | Repacked vs GGUF-layout prefill | Bit-identical logits |
+
+The matrix-unit kernels trade a little precision for speed: weights and activations are multiplied in half
+precision, as Splash does in bfloat16.
 
 Speculative decoding only ever accepts the target model's own greedy choices. Batched and single-row paths sum in
 different orders, so at rare near-ties (logits within rounding of each other) different check widths can pick
@@ -253,26 +297,34 @@ Behaviour can be adjusted with environment variables. The most useful:
 
 ```
 src/
-  main.mm            command-line interface
-  engine.mm          model loading, weight repacking, memory management, forward passes, decoding loops
-  engine.hpp         engine interface
-  kernels.metal      core kernels: embedding, attention, QSA, norms, quantized matvec
-  fused.metal        fused decode kernels, DeltaNet and PLE with deferred commit, prefill GEMMs
-  moe_mpp.metal      matrix-unit MoE and dense matvec kernels over repacked tiles
-  dflash.metal       DFlash2 draft model kernels
-  tree.hpp           draft tree, confidence calibration, n-gram lookup chain
-  repack.hpp         32-row tile layouts for Q4_K, Q5_K, Q6_K and Q8_0
-  gguf.hpp           GGUF reader and dequantization
-  tokenizer.hpp      byte-level BPE tokenizer and chat template
-tools/
-  ref.py             NumPy reference forward pass (needs numpy and gguf)
-  dflash_ref.py      NumPy reference for the DFlash2 draft
-  pytok.py           reference tokenizer (needs regex)
-  gen_unicode.py     generates src/unicode_tables.hpp
+  main.mm              command-line interface
+  engine.mm            model loading, weight repacking, memory management, forward passes, decoding loops
+  engine.hpp           engine interface
+  kernels.metal        core kernels: embedding, attention, QSA, norms, quantized matvec
+  fused.metal          fused decode kernels, DeltaNet and PLE with deferred commit, prefill GEMMs
+  moe_mpp.metal        matrix-unit MoE and dense matvec kernels over repacked tiles
+  dflash.metal         DFlash2 draft model kernels
+  tree.hpp             draft tree, confidence calibration, n-gram lookup chain
+  repack.hpp           32-row tile layouts for Q4_K, Q5_K, Q6_K and Q8_0
+  gguf.hpp             GGUF reader and dequantization
+  tokenizer.hpp        byte-level BPE tokenizer and chat template
+scripts/
+  download-models.sh   fetch the model and draft model into the Hugging Face cache
+tools/                 Python reference implementations (pip install -r tools/requirements.txt)
+  ref.py               NumPy forward pass of the full model
+  dflash_ref.py        NumPy forward pass of the DFlash2 draft
+  compare_logits.py    compare mynf's logits with ref.py's
+  pytok.py             reference tokenizer
+  gen_unicode.py       generates src/unicode_tables.hpp
 bench/
-  run.sh             decode benchmark
-  *.txt              benchmark prompts; results.txt is the measurement log
+  run.sh               decode benchmark (make bench)
+  *.txt                benchmark prompts
+docs/
+  optimization-log.md  how each optimization contributed
 ```
+
+The Metal sources are compiled into the binary at build time (`build/metal_source.inc`). The GPU driver compiles
+them at start-up.
 
 ## Limitations and roadmap
 
@@ -286,6 +338,11 @@ bench/
 - **Prefill** reaches about 5.5 TFLOPS on simdgroup matrices and is slower than llama.cpp's and Splash's. Moving it
   to the matrix units is the next step there.
 - **Single request.** No batching across requests and no server interface.
+
+## Contributing
+
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to check correctness against the
+reference implementation and measure speed.
 
 ## Acknowledgements
 

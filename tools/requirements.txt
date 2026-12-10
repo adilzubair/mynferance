@@ -1,0 +1,4 @@
+# Python packages for the reference implementations in tools/ (not needed to build or run mynf)
+numpy>=1.26
+gguf>=0.10
+regex>=2023.0

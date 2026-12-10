@@ -1,5 +1,6 @@
 # build output
 /bin/
+/build/
 
 # macOS
 .DS_Store
