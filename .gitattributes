@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.metal linguist-language=Metal
+bench/*.txt linguist-vendored
+*.bin binary

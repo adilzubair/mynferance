@@ -344,7 +344,8 @@ them at start-up.
 ## Contributing
 
 Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to check correctness against the
-reference implementation and measure speed.
+reference implementation and measure speed. Please also read the [Code of Conduct](CODE_OF_CONDUCT.md); report
+security issues as described in [SECURITY.md](SECURITY.md). Changes are tracked in [CHANGELOG.md](CHANGELOG.md).
 
 ## Acknowledgements
 
